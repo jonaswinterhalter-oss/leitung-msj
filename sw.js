@@ -1,5 +1,5 @@
 // Offline-Betrieb: App-Dateien werden zwischengespeichert. Daten laufen nie über diesen Cache.
-const CACHE = 'leitung-msj-1.0.0';
+const CACHE = 'leitung-msj-1.0.1';
 const FILES = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/sync.js', 'js/config.js', 'js/tasks.js', 'js/time.js', 'js/editor.js',
   'js/views/common.js', 'js/views/heute.js', 'js/views/planer.js', 'js/views/zeit.js', 'js/views/einstellungen.js', 'js/views/spaeter.js',
