@@ -5,6 +5,7 @@ import { CATS, CAT, ist, soll, saldo, tap, liveMin } from '../time.js';
 import { openTask } from '../editor.js';
 import * as sync from '../sync.js';
 import { taskRow } from './common.js';
+import { meilensteine, projektName } from '../projekte.js';
 
 let range = 'tag';
 
@@ -32,14 +33,15 @@ export function render(main, ctx) {
   const termine = store.list('termine').filter(x => x.art !== 'semester' && x.bis >= td && x.von <= next14).sort((x, y) => x.von.localeCompare(y.von));
   const fristen = allOccurrences(ds(addD(now, -90)), next14).filter(o => o.frist && o.frist >= td && o.frist <= next14 && !o.done);
   const events = [...termine.map(x => ({ d: x.von < td ? td : x.von, t: x.titel, s: x.von === x.bis ? kurz(x.von) : kurz(x.von) + '–' + kurz(x.bis), art: x.art })),
-    ...fristen.map(o => ({ d: o.frist, t: o.t.titel, s: 'Frist', art: 'frist', id: o.t.id }))].sort((x, y) => x.d.localeCompare(y.d)).slice(0, 8);
+    ...fristen.map(o => ({ d: o.frist, t: o.t.titel, s: 'Frist', art: 'frist', id: o.t.id })),
+    ...meilensteine(td, next14).map(({ p, m }) => ({ d: m.datum, t: m.label, s: 'Meilenstein · ' + p.titel, art: 'ms', pid: p.id }))].sort((x, y) => x.d.localeCompare(y.d)).slice(0, 8);
   const daily = store.list('tasks').filter(x => x.dauer).length;
   const claude = (() => { try { return JSON.parse(localStorage.getItem('lmsj-claude-last')); } catch { return null; } })();
 
   main.innerHTML = `
   <header class="head mhead">
     <div><div class="sub">${esc(lang(td))} · KW ${kw(now)}</div><h1>Heute</h1></div>
-    ${t.cat ? `<div class="right"><div class="timerbar"><span class="dot" style="background:${CAT[t.cat].c}"></span><span class="muted">${esc(CAT[t.cat].s)}</span><span class="big" id="tLive">${hms(liveMin() * 60)}</span><button class="btn" data-stop>Stoppen</button></div></div>` : ''}
+    ${t.cat ? `<div class="right"><div class="timerbar"><span class="dot" style="background:${CAT[t.cat].c}"></span><span class="muted">${esc(CAT[t.cat].s)}${t.projekt && projektName(t.projekt) ? ' · ' + esc(projektName(t.projekt)) : ''}</span><span class="big" id="tLive">${hms(liveMin() * 60)}</span><button class="btn" data-stop>Stoppen</button></div></div>` : ''}
   </header>
   ${!sync.signedIn() ? `<div class="card small">OneDrive ist noch nicht verbunden. Die Daten liegen vorerst nur auf diesem Gerät. <a href="#einstellungen">Jetzt einrichten</a></div>` : ''}
   ${claude && Date.now() - Date.parse(claude.at) < 86400000 ? `<div class="card small">Claude hat ${claude.n} Änderung${claude.n === 1 ? '' : 'en'} eingetragen (${new Date(claude.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}).</div>` : ''}
@@ -62,7 +64,7 @@ export function render(main, ctx) {
       <h2 style="margin-bottom:10px">Nächste 14 Tage</h2>
       ${events.length ? events.map(e => `<div style="display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line2)">
         <div style="text-align:center"><div class="small muted">${esc(['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][pd(e.d).getDay()])}</div><div style="font-size:18px;font-weight:600;${e.art === 'frist' ? 'color:var(--frist)' : ''}">${pd(e.d).getDate()}</div></div>
-        <div><div style="font-weight:500"${e.id ? ` data-edit="${esc(e.id)}" class="t" ` : ''}>${esc(e.t)}</div><div class="small muted">${esc(e.s)}</div></div></div>`).join('') : '<div class="empty">Keine Termine oder Fristen.</div>'}
+        <div><div style="font-weight:500"${e.id ? ` data-edit="${esc(e.id)}" class="t" ` : ''}>${e.pid ? `<a href="#projekte/${esc(e.pid)}" style="color:inherit;text-decoration:none">${esc(e.t)}</a>` : esc(e.t)}</div><div class="small muted">${esc(e.s)}</div></div></div>`).join('') : '<div class="empty">Keine Termine oder Fristen.</div>'}
     </section>
     <section class="card">
       <h2>Zeit diese Woche</h2>

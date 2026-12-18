@@ -1,8 +1,8 @@
 # Leitung MSJ
 
 Persönliches Arbeitswerkzeug für die Leitung der Musikschule Jazz (Musik-Akademie Basel):
-Aufgaben mit Tages-, Wochen- und Monatsansicht, Jahresplaner, Zeiterfassung. Projekte,
-Gespräche und Kontakte folgen in Etappe 2.
+Aufgaben mit Tages-, Wochen- und Monatsansicht, Jahresplaner, Zeiterfassung, Projekte (Board,
+Zeitachse, Vorlagen), Gesprächsnotizen (Word/PDF, vertrauliche verschlüsselt) und Kontakte.
 
 - Läuft im Browser auf jedem Computer und auf dem iPhone, auch offline.
 - Die Daten liegen **nicht** in diesem Repository, sondern im privaten OneDrive des Nutzers
@@ -70,6 +70,21 @@ auch ohne Netz; Änderungen werden abgeglichen, sobald wieder Verbindung besteht
 
   Die App übernimmt diese Änderungen beim nächsten Abgleich und löscht die Datei danach.
 
+- Kontakte aus Mails: Claude legt Vorschläge erst nach Rückfrage als `{ "sammlung": "kontakte",
+  "datensatz": { "id": "kc-…", "name": "…", "rolle": "mab", "funktion": "…", "mail": "…", "tel": "…" } }` ab.
+  Gruppen: `kollegium`, `mab`, `hochschule`, `extern`. Gibt es den Kontakt schon (gleiche Mail oder
+  gleicher Name), werden nur leere Felder ergänzt. Neue Kontakte erscheinen mit «neu · Claude».
+- Schutzregeln der App: Kontakte der Gruppe Eltern/SuS (`eltern`), vertrauliche Gespräche sowie
+  Eltern- und Mitarbeitendengespräche nimmt die App von Claude nie an; verschlüsselte Einträge
+  werden nie überschrieben.
+
+## 5a. Vertrauliche Einträge
+
+Vertrauliche Gespräche (Eltern- und Mitarbeitendengespräche immer) und Kontakte der Gruppe
+Eltern/SuS werden im Browser mit AES-GCM verschlüsselt (Schlüssel aus dem Passwort über PBKDF2).
+In `daten.json` steht nur verschlüsselter Text; das Passwort wird nirgends gespeichert.
+Der Titel eines Gesprächs bleibt lesbar. Geht das Passwort verloren, sind diese Einträge verloren.
+
 ## 6. Sicherungen
 
 - Automatisch: täglich `backups/daten-JJJJ-MM-TT.json` im App-Ordner, die letzten 30 bleiben.
@@ -84,8 +99,10 @@ auch ohne Netz; Änderungen werden abgeglichen, sobald wieder Verbindung besteht
 | `js/store.js` | lokaler Speicher, Zusammenführen pro Datensatz (neuere Änderung gewinnt) |
 | `js/sync.js` | Anmeldung und Abgleich mit OneDrive, Claude-Eingang, Sicherungen |
 | `js/tasks.js`, `js/time.js` | Aufgaben mit Wiederholungen; Zeiterfassung mit Soll nach Jahresarbeitszeit |
-| `js/views/*` | Ansichten Heute, Planer, Zeit, Einstellungen |
-| `vendor/` | Microsoft Authentication Library, SheetJS (Excel-Export) |
+| `js/projekte.js`, `js/kontakte.js` | Projektarten, Vorlagen, Kennzahlen; Kontakte, Doppelte, Import (Excel, CSV, vCard), Export |
+| `js/crypto.js`, `js/docx.js` | Verschlüsselung vertraulicher Einträge; Word-Datei ohne Server |
+| `js/views/*` | Ansichten Heute, Planer, Projekte, Gespräche, Kontakte, Zeit, Einstellungen |
+| `vendor/` | Microsoft Authentication Library, SheetJS (Excel-Export/-Import, Zip für Word) |
 | `sw.js`, `manifest.webmanifest` | Offline-Betrieb und Installation als App |
 
 ## Lizenzen und Quellen

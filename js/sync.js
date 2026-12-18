@@ -5,6 +5,7 @@
 import { CONFIG } from './config.js';
 import * as store from './store.js';
 import { today, nowIso } from './util.js';
+import * as K from './kontakte.js';
 
 const SCOPES = ['Files.ReadWrite.AppFolder', 'User.Read'];
 const G = 'https://graph.microsoft.com/v1.0';
@@ -104,18 +105,33 @@ export async function sync() {
 
 // Änderungen, die Claude in claude-eingang.json abgelegt hat, übernehmen.
 // Format: { "aenderungen": [ { "sammlung": "tasks", "datensatz": { "id": "...", ... } }, ... ] }
+// Schutzregeln: Verschlüsselte Einträge werden nie überschrieben; Eltern/SuS-Kontakte und vertrauliche
+// Gespräche nimmt die App von Claude nicht an. Neue Kontakte werden mit bestehenden (gleiche Mail oder
+// gleicher Name) zusammengeführt und als «neu · Claude» markiert.
+const GESPERRT_ART = ['Elterngespräch', 'Mitarbeitendengespräch'];
+export function claudeAenderung(a) {
+  if (!store.COLLS.includes(a?.sammlung) || !a?.datensatz?.id) return false;
+  const c = a.sammlung, d = a.datensatz, raw = store.get()[c][d.id], old = raw && !raw.geloescht ? raw : null;
+  if (old?.geheim || d.geheim) return false;
+  if (c === 'kontakte' && (d.rolle === 'eltern' || old?.rolle === 'eltern')) return false;
+  if (c === 'gespraeche' && (d.vertraulich || GESPERRT_ART.includes(d.art))) return false;
+  if (a.loeschen) { if (!old) return false; store.del(c, d.id); return true; }
+  if (c === 'kontakte' && !old) {
+    const m = K.findMatch(K.sichtbar().filter(k => k.rolle !== 'eltern'), d);
+    if (m) { const { out, changed } = K.ergaenzen(m, d); if (changed.length) store.put('kontakte', { ...out, neu: true }); return changed.length > 0; }
+    store.put('kontakte', { name: '', funktion: '', org: '', mail: '', tel: '', mobil: '', notiz: '', rolle: 'extern', ...d, quelle: 'claude', neu: true, quelleClaude: nowIso() });
+    return true;
+  }
+  store.put(c, { ...(old || {}), ...d, quelleClaude: nowIso() });
+  return true;
+}
+
 async function inbox() {
   const { meta, data } = await readJson(INBOX);
   if (!meta) return;
   const list = Array.isArray(data?.aenderungen) ? data.aenderungen : [];
   let n = 0;
-  for (const a of list) {
-    if (!store.COLLS.includes(a?.sammlung) || !a?.datensatz?.id) continue;
-    const old = store.get()[a.sammlung][a.datensatz.id];
-    if (a.loeschen) store.del(a.sammlung, a.datensatz.id);
-    else store.put(a.sammlung, { ...(old && !old.geloescht ? old : {}), ...a.datensatz, quelleClaude: nowIso() });
-    n++;
-  }
+  for (const a of list) if (claudeAenderung(a)) n++;
   await graph(`/me/drive/items/${meta.id}`, { method: 'DELETE' });
   if (n) { localStorage.setItem('lmsj-claude-last', JSON.stringify({ n, at: nowIso() })); again = true; }
 }

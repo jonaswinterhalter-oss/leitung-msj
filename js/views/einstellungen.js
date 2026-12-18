@@ -1,14 +1,16 @@
 import * as store from '../store.js';
 import * as sync from '../sync.js';
 import { esc, kurz, today } from '../util.js';
+import * as krypto from '../crypto.js';
 
-export const VERSION = '1.0.0 · Etappe 1';
+export const VERSION = '1.1.0 · Etappe 2';
 
 export function render(main, ctx) {
   const s = sync.status(), cfg = store.get().settings, cid = sync.clientId();
   const counts = store.COLLS.map(c => [c, store.list(c).length]);
   main.innerHTML = `
-  <header class="head mhead"><div><div class="sub">Leitung MSJ · ${VERSION}</div><h1>Einstellungen</h1></div></header>
+  <header class="head mhead"><div><div class="sub">Leitung MSJ · ${VERSION}</div><h1><span class="mobile-only">Mehr</span><span class="desk-only">Einstellungen</span></h1></div></header>
+  <nav class="card mobile-only mlinks"><a href="#gespraeche">Gespräche<span>›</span></a><a href="#kontakte">Kontakte<span>›</span></a></nav>
   <section class="card">
     <h2>OneDrive</h2>
     <p class="small muted" style="margin:4px 0 12px">Die Daten liegen in deinem privaten OneDrive unter <b>Apps › Leitung MSJ › daten.json</b>. Jedes Gerät arbeitet zuerst lokal und gleicht sich danach ab, auch nach einer Offline-Phase.</p>
@@ -21,6 +23,13 @@ export function render(main, ctx) {
       <div class="actions full"><button class="btn" type="submit">ID speichern</button></div>
     </form>
     <p class="small muted">Einrichtung: siehe README im Repository. Weiterleitungs-URI für die App-Registrierung: <code>${esc(location.origin + location.pathname)}</code></p>
+  </section>
+  <section class="card">
+    <h2>Vertrauliche Einträge</h2>
+    <p class="small muted" style="margin:4px 0 12px">Vertrauliche Gespräche (Elterngespräche und Mitarbeitendengespräche immer) und Kontakte der Gruppe Eltern/SuS werden mit diesem Passwort verschlüsselt, bevor sie gespeichert werden. In OneDrive und für Claude sind sie nicht lesbar. Das Passwort wird nirgends gespeichert. <b>Geht es verloren, lassen sich diese Einträge nicht wiederherstellen.</b></p>
+    ${!krypto.isSetup() ? krypto.lockCard() : krypto.isUnlocked() ? `<div class="row" style="align-items:center"><span>🔓 Entsperrt auf diesem Gerät (sperrt nach 10 Minuten im Hintergrund)</span><div style="margin-left:auto;display:flex;gap:8px"><button class="btn" data-klock>Sperren</button></div></div>
+      <form class="form" data-kchange style="margin-top:12px"><label class="f">Bisheriges Passwort<input type="password" name="alt" autocomplete="current-password"></label><label class="f">Neues Passwort<input type="password" name="neu" autocomplete="new-password" minlength="8"></label>
+      <div class="actions full"><span class="err small" style="margin-right:auto"></span><button class="btn">Passwort ändern</button></div></form>` : krypto.lockCard()}
   </section>
   <section class="card">
     <h2>Zeiterfassung</h2>
@@ -44,13 +53,14 @@ export function render(main, ctx) {
     <p class="small muted">Import übernimmt nur Einträge, die hier fehlen oder neuer sind. Nichts wird überschrieben, was du inzwischen geändert hast.</p>
   </section>
   <section class="card small muted">
-    Claude kann <b>daten.json</b> lesen und Änderungen in <b>claude-eingang.json</b> im selben Ordner ablegen; die App übernimmt sie beim nächsten Abgleich. Sicherungen: täglich in <b>backups/</b>, die letzten 30 bleiben.
+    Claude kann <b>daten.json</b> lesen und Änderungen in <b>claude-eingang.json</b> im selben Ordner ablegen; die App übernimmt sie beim nächsten Abgleich. Verschlüsselte Einträge, Eltern/SuS-Kontakte und vertrauliche Gespräche nimmt die App von Claude nie an. Sicherungen: täglich in <b>backups/</b>, die letzten 30 bleiben.
     <br>Höhenlinien der Seitenleiste: Annapurna-Massiv, Höhendaten SRTM/Mapzen (Terrain Tiles, AWS Open Data).
   </section>`;
 
   main.onclick = async e => {
-    const el = e.target.closest('[data-login],[data-logout],[data-sync],[data-export],[data-fdel]'); if (!el) return;
-    if ('login' in el.dataset) sync.login();
+    const el = e.target.closest('[data-login],[data-logout],[data-sync],[data-export],[data-fdel],[data-klock]'); if (!el) return;
+    if ('klock' in el.dataset) krypto.lock();
+    else if ('login' in el.dataset) sync.login();
     else if ('logout' in el.dataset) sync.logout();
     else if ('sync' in el.dataset) sync.sync();
     else if ('export' in el.dataset) {
@@ -67,9 +77,16 @@ export function render(main, ctx) {
     catch (err) { ctx.toast('Import fehlgeschlagen: ' + err.message); }
     e.target.value = '';
   };
-  main.onsubmit = e => {
+  main.onsubmit = async e => {
     e.preventDefault();
     const fm = e.target;
+    if (fm.dataset.krypto) { krypto.handleLockSubmit(fm, () => ctx.toast(fm.dataset.krypto === 'setup' ? 'Passwort festgelegt' : 'Entsperrt')); return; }
+    if ('kchange' in fm.dataset) {
+      const err = fm.querySelector('.err'); err.textContent = '';
+      if (fm.neu.value.length < 8) { err.textContent = 'Neues Passwort: mindestens 8 Zeichen'; return; }
+      try { await krypto.change(fm.alt.value, fm.neu.value); ctx.toast('Passwort geändert, Einträge neu verschlüsselt'); } catch (x) { err.textContent = x.message; }
+      return;
+    }
     if (fm.id === 'cf') { sync.setClientId(fm.cid.value); ctx.toast('Gespeichert. Die Seite wird neu geladen.'); setTimeout(() => location.reload(), 900); return; }
     const p = { week: parseFloat(fm.week.value) || 0, start: fm.start.value || cfg.start };
     const v = fm.fv.value, b = fm.fb.value || v;

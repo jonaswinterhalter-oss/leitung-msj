@@ -5,7 +5,10 @@ import * as heute from './views/heute.js';
 import * as planer from './views/planer.js';
 import * as zeit from './views/zeit.js';
 import * as einst from './views/einstellungen.js';
-import * as spaeter from './views/spaeter.js';
+import * as projekte from './views/projekte.js';
+import * as gespraeche from './views/gespraeche.js';
+import * as kontakte from './views/kontakte.js';
+import * as krypto from './crypto.js';
 
 const ICON = {
   heute: 'M4 11l8-7 8 7v9H4z',
@@ -21,9 +24,9 @@ const svg = k => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" st
 const VIEWS = {
   heute: { label: 'Heute', mod: heute },
   planer: { label: 'Planer', mod: planer },
-  projekte: { label: 'Projekte', mod: spaeter, later: true },
-  gespraeche: { label: 'Gespräche', mod: spaeter, later: true },
-  kontakte: { label: 'Kontakte', mod: spaeter, later: true },
+  projekte: { label: 'Projekte', mod: projekte },
+  gespraeche: { label: 'Gespräche', mod: gespraeche },
+  kontakte: { label: 'Kontakte', mod: kontakte },
   zeit: { label: 'Zeit', mod: zeit },
   einstellungen: { label: 'Einstellungen', mod: einst }
 };
@@ -33,19 +36,20 @@ function navs() {
   const r = route(), s = sync.status();
   $('#rail').innerHTML = `<div class="brand">Leitung MSJ</div>` +
     Object.entries(VIEWS).filter(([k]) => k !== 'einstellungen').map(([k, v]) =>
-      `<a href="#${k}" class="${k === r ? 'on' : ''} ${v.later ? 'later' : ''}">${svg(k)}${v.label}${v.later ? '<small>Etappe 2</small>' : ''}</a>`).join('') +
+      `<a href="#${k}" class="${k === r ? 'on' : ''}">${svg(k)}${v.label}</a>`).join('') +
     `<div class="src">Annapurna · SRTM/Mapzen</div>
      <a href="#einstellungen" class="${r === 'einstellungen' ? 'on' : ''}">${svg('einstellungen')}Einstellungen</a>
      <div class="foot"><span class="dot ${esc(s.state)}"></span>${esc(s.text)}${s.last ? '<br>' + esc(s.last.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })) : ''}</div>`;
-  $('#tabbar').innerHTML = ['heute', 'planer', 'zeit', 'einstellungen'].map(k =>
-    `<a href="#${k}" class="${k === r ? 'on' : ''}">${svg(k)}${k === 'einstellungen' ? 'Mehr' : VIEWS[k].label}</a>`).join('');
+  const mehr = ['gespraeche', 'kontakte', 'einstellungen'].includes(r);
+  $('#tabbar').innerHTML = ['heute', 'planer', 'projekte', 'zeit', 'einstellungen'].map(k =>
+    `<a href="#${k}" class="${k === r || (k === 'einstellungen' && mehr) ? 'on' : ''}">${svg(k)}${k === 'einstellungen' ? 'Mehr' : VIEWS[k].label}</a>`).join('');
 }
 
 let current = null;
 function render() {
   const r = route(), v = VIEWS[r];
   const main = $('#main');
-  if (current !== r) { main.onclick = main.onchange = main.oninput = main.onsubmit = main.ondragstart = main.ondragover = main.ondragleave = main.ondrop = null; current = r; window.scrollTo(0, 0); }
+  if (current !== location.hash) { main.onclick = main.onchange = main.oninput = main.onsubmit = main.ondragstart = main.ondragover = main.ondragleave = main.ondrop = null; if (current?.split('/')[0] !== location.hash.split('/')[0] || innerWidth <= 760) window.scrollTo(0, 0); current = location.hash; }
   try { v.mod.render(main, { route: r, rerender: render, toast }); }
   catch (e) { console.error(e); main.innerHTML = `<div class="card">Fehler beim Anzeigen: ${esc(e.message)}</div>`; }
   navs();
@@ -59,7 +63,13 @@ export function toast(text) {
 
 // Neu zeichnen bei Datenänderung; Sync kurz nach lokalen Änderungen
 const later = debounce(() => sync.sync(), 3000);
-store.onChange(why => { if (!document.querySelector('.dlg')) render(); if (why === 'local') later(); });
+store.onChange(why => {
+  if (!document.querySelector('.dlg')) render();
+  if (why === 'local') later();
+  if (krypto.isUnlocked()) krypto.refresh().then(n => { if (n && !document.querySelector('.dlg')) render(); });
+});
+krypto.onUnlockChange(() => { if (!document.querySelector('.dlg')) render(); });
+window.addEventListener('dlgclose', () => setTimeout(render, 0));
 sync.onStatus(navs);
 window.addEventListener('hashchange', render);
 window.addEventListener('online', () => sync.sync());

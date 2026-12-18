@@ -1,6 +1,7 @@
 import * as store from '../store.js';
 import { esc, ds, pd, addD, monday, today, hm, hms, tm, kurz, MN, WD, pad } from '../util.js';
 import { CATS, CAT, ist, soll, saldo, tap, liveMin, entry } from '../time.js';
+import { projektName } from '../projekte.js';
 
 let weekOff = 0, editId = null;
 
@@ -28,7 +29,7 @@ export function render(main, ctx) {
   for (const e of es) {
     if (e.date !== last) { last = e.date; const d = pd(e.date); list += `<tr><td colspan="5" style="background:var(--soft);font-weight:600">${WD[d.getDay()]} ${kurz(e.date)} · ${hm(days.find(x => x.s === e.date)?.tot || 0)}</td></tr>`; }
     list += `<tr><td>${esc(CAT[e.cat]?.s || e.cat)}${e.src === 'rueckblick' ? ' <span class="muted small">(Rückblick)</span>' : e.src === 'manuell' ? ' <span class="muted small">(nachgetragen)</span>' : ''}</td>
-      <td style="white-space:nowrap">${e.start ? tm(e.start) + '–' + tm(e.end) : '–'}</td><td class="r">${hm(e.min)}</td><td>${esc(e.note || '')}</td>
+      <td style="white-space:nowrap">${e.start ? tm(e.start) + '–' + tm(e.end) : '–'}</td><td class="r">${hm(e.min)}</td><td>${e.projekt && projektName(e.projekt) ? `<a class="chip proj" href="#projekte/${esc(e.projekt)}">${esc(projektName(e.projekt))}</a> ` : ''}${esc(e.note || '')}</td>
       <td class="r" style="white-space:nowrap"><button class="btn" style="height:30px" data-ed="${esc(e.id)}">Bearbeiten</button> <button class="btn danger" style="height:30px" data-del="${esc(e.id)}">Löschen</button></td></tr>`;
   }
 
@@ -39,7 +40,7 @@ export function render(main, ctx) {
     <section class="card span2">
       <div class="row" style="align-items:center">
         <div style="flex:1 1 220px">
-          <div class="sub">${t.cat ? 'Läuft seit ' + tm(t.start) + ' · ' + esc(CAT[t.cat].s) : 'Keine Tätigkeit läuft'}</div>
+          <div class="sub">${t.cat ? 'Läuft seit ' + tm(t.start) + ' · ' + esc(CAT[t.cat].s) + (t.projekt && projektName(t.projekt) ? ' · ' + esc(projektName(t.projekt)) : '') : 'Keine Tätigkeit läuft'}</div>
           <div style="font-size:52px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1;${t.cat ? '' : 'color:#A3A4A6'}" id="zLive">${hms(liveMin() * 60)}</div>
         </div>
         <div class="cats" style="flex:1 1 280px">
@@ -75,6 +76,7 @@ export function render(main, ctx) {
       <label class="f">Von<input type="time" name="von" value="${ed && ed.start ? tm(ed.start) : ''}"></label>
       <label class="f">Bis<input type="time" name="bis" value="${ed && ed.end ? tm(ed.end) : ''}"></label>
       <label class="f">oder Dauer (h:mm)<input type="text" name="dur" inputmode="decimal" placeholder="1:30" value="${ed && !ed.start ? hm(ed.min) : ''}"></label>
+      <label class="f">Projekt<select name="projekt"><option value="">Kein Projekt</option>${store.list('projekte').sort((x, y) => x.titel.localeCompare(y.titel)).map(p => `<option value="${esc(p.id)}"${ed && ed.projekt === p.id ? ' selected' : ''}>${esc(p.titel)}</option>`).join('')}</select></label>
       <label class="f full">Notiz<input type="text" name="note" value="${esc(ed ? ed.note || '' : '')}" maxlength="160"></label>
       <div class="actions full">${ed ? '<button type="button" class="btn" data-cancel>Abbrechen</button>' : ''}<button class="btn pri" type="submit">Speichern</button></div>
       <div class="err small full" style="color:var(--danger)"></div>
@@ -99,7 +101,8 @@ export function render(main, ctx) {
     else min = parseDur(fm.dur.value);
     if (!date || min < 1) { fm.querySelector('.err').textContent = 'Bitte Von und Bis oder eine Dauer angeben.'; return; }
     const old = editId && store.one('zeit', editId);
-    store.put('zeit', old ? { ...old, date, cat: fm.cat.value, start, end, min, note: fm.note.value.trim() } : entry({ date, cat: fm.cat.value, start, end, min, note: fm.note.value.trim() }));
+    const projekt = fm.projekt.value || null;
+    store.put('zeit', old ? { ...old, date, cat: fm.cat.value, start, end, min, note: fm.note.value.trim(), projekt } : entry({ date, cat: fm.cat.value, start, end, min, note: fm.note.value.trim(), projekt }));
     editId = null;
   };
 }
@@ -121,9 +124,12 @@ function exportXlsx(year, ctx) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Bereich', 'Stunden'], ...CATS.map(c => [c.n, r2(ist(a, b, c.k))]), ['Total', r2(tot)], ['Soll', r2(so)], ['Differenz', r2(tot - so)]]), 'Übersicht');
   }
   const rows = store.list('zeit').filter(e => e.date >= a && e.date <= b).sort((x, y2) => (x.date + (x.start || 0)).localeCompare(y2.date + (y2.start || 0)))
-    .map(e => [pd(e.date), WD[pd(e.date).getDay()], CAT[e.cat]?.n || e.cat, e.start ? tm(e.start) : '', e.end ? tm(e.end) : '', e.min, r2(e.min), e.src === 'app' ? 'App' : e.src === 'rueckblick' ? 'Rückblick' : 'nachgetragen', e.note || '']);
-  const ws = XLSX.utils.aoa_to_sheet([['Datum', 'Tag', 'Bereich', 'Von', 'Bis', 'Minuten', 'Stunden', 'Quelle', 'Notiz'], ...rows], { cellDates: true, dateNF: 'dd.mm.yyyy' });
-  ws['!cols'] = [{ wch: 11 }, { wch: 4 }, { wch: 32 }, { wch: 6 }, { wch: 6 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 40 }];
+    .map(e => [pd(e.date), WD[pd(e.date).getDay()], CAT[e.cat]?.n || e.cat, e.start ? tm(e.start) : '', e.end ? tm(e.end) : '', e.min, r2(e.min), e.src === 'app' ? 'App' : e.src === 'rueckblick' ? 'Rückblick' : 'nachgetragen', projektName(e.projekt) || '', e.note || '']);
+  const ws = XLSX.utils.aoa_to_sheet([['Datum', 'Tag', 'Bereich', 'Von', 'Bis', 'Minuten', 'Stunden', 'Quelle', 'Projekt', 'Notiz'], ...rows], { cellDates: true, dateNF: 'dd.mm.yyyy' });
+  ws['!cols'] = [{ wch: 11 }, { wch: 4 }, { wch: 32 }, { wch: 6 }, { wch: 6 }, { wch: 8 }, { wch: 8 }, { wch: 12 }, { wch: 28 }, { wch: 40 }];
   XLSX.utils.book_append_sheet(wb, ws, 'Einträge');
+  const pj = {};
+  store.list('zeit').filter(e => e.date >= a && e.date <= b && e.projekt).forEach(e => { pj[e.projekt] = (pj[e.projekt] || 0) + e.min; });
+  if (Object.keys(pj).length) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Projekt', 'Stunden'], ...Object.entries(pj).map(([id, m]) => [projektName(id) || '(gelöscht)', r2(m)]).sort((x, y) => y[1] - x[1])]), 'Projekte');
   XLSX.writeFile(wb, name);
 }

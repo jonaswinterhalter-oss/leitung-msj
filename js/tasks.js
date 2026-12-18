@@ -2,7 +2,8 @@
 // Datenfelder (kompatibel mit dem bisherigen Claude-Kalender):
 // titel, datum (Start/Termin), frist, dauer (laufende Daueraufgabe), wdh ('' | w | m | b | s | j),
 // erledigt (Map Datum → true bei Wiederholungen), status ('offen' | 'erledigt'),
-// bereich (ich | sek | kollegium), kategorie, zust, notiz, quelle
+// bereich (ich | sek | kollegium), kategorie, zust, notiz, quelle,
+// projekt (Projekt-ID), wartet (auf wen gewartet wird), gespraech (Gespräch, aus dem die Pendenz stammt)
 import * as store from './store.js';
 import { pd, ds, addD, addM, diffDays, uid } from './util.js';
 
@@ -69,7 +70,7 @@ export function moveTo(id, date) {
 }
 
 export function newTask(p = {}) {
-  return { id: uid(), titel: '', datum: null, frist: null, dauer: false, wdh: '', erledigt: {}, status: 'offen', bereich: 'ich', kategorie: '', zust: '', notiz: '', quelle: null, erstellt: new Date().toISOString(), ...p };
+  return { id: uid(), titel: '', datum: null, frist: null, dauer: false, wdh: '', erledigt: {}, status: 'offen', bereich: 'ich', kategorie: '', zust: '', notiz: '', quelle: null, projekt: null, wartet: '', gespraech: null, erstellt: new Date().toISOString(), ...p };
 }
 
 export const isOpen = t => !t.dauer && (t.wdh ? true : t.status !== 'erledigt');

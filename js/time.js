@@ -42,11 +42,14 @@ function saveRun(t, end) {
 }
 
 // Ein Klick: starten, wechseln oder (gleicher Bereich) stoppen
-export function tap(cat) {
+// Mit `projekt` wird die Zeit zusätzlich einem Projekt zugeordnet.
+// Ohne `projekt` stoppt ein Klick auf den laufenden Bereich den Timer (auch wenn er an einem Projekt läuft).
+export function tap(cat, projekt) {
   const t = store.get().timer, now = Date.now();
+  const same = t.cat === cat && (projekt === undefined || (t.projekt || null) === (projekt || null));
   if (t.cat) saveRun(t, now);
-  if (t.cat === cat || !cat) store.setTimer({ cat: null, start: null });
-  else store.setTimer({ cat, start: now });
+  if (!cat || same) store.setTimer({ cat: null, start: null, projekt: null });
+  else store.setTimer({ cat, start: now, projekt: projekt || null });
 }
 
 export function entry(p) { return { id: 'm' + uid(), src: 'manuell', note: '', ...p }; }
